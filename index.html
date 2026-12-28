@@ -101,10 +101,10 @@ var detriti = [], pit = 0, ruote = 0;
 var SQUADRE = [['Scuderia Rossa', '#b3121a'], ['Team Azzurro', '#14549c'], ['Verde Corse', '#0f6a3c'], ['Freccia d’Argento', '#6d747c']], mia = 0;
 const $ = id => document.getElementById(id), V = THREE.Vector3;
 const ren = new THREE.WebGLRenderer({ antialias: false });
-const lieve = false; // iOS 11 e 12: grafica più leggera
-ren.setPixelRatio(Math.min(devicePixelRatio, 1.6));
+const lieve = true; // iOS 11 e 12: grafica più leggera
+ren.setPixelRatio(Math.min(devicePixelRatio, 1.15));
 ren.shadowMap.enabled = true;
-ren.shadowMap.type = THREE.PCFSoftShadowMap;
+ren.shadowMap.type = THREE.PCFShadowMap;
 ren.outputEncoding = THREE.sRGBEncoding; // color grading: ombre verde-blu, luci calde, più contrasto
 THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }', 'vec3 CustomToneMapping( vec3 color ) { vec3 c=ACESFilmicToneMapping(color); float l=dot(c,vec3(.299,.587,.114)); c=mix(vec3(l),c,1.15); c*=mix(vec3(.9,1.02,1.12),vec3(1.1,1.,.88),smoothstep(0.,.6,l)); return saturate(mix(c,c*c*(3.-2.*c),.25)); }');
 ren.toneMapping = THREE.CustomToneMapping;
@@ -153,7 +153,7 @@ scene.fog = new THREE.Fog(0xe8c492, 120, 420);
 scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x55442a, .45));
 const sun = new THREE.DirectionalLight(0xffd8a0, 2);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.mapSize.set(1024, 1024);
 sun.shadow.bias = -.0004;
 Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, far: 200 });
 scene.add(sun, sun.target);
@@ -243,7 +243,7 @@ function costruisci(n) {
     }
     ribbon(-W, W, 0, Object.assign(M('#55524d', .3, .45), { map: asfalto, roughnessMap: asfalto, bumpMap: asfalto, bumpScale: .05 }));
     // tratto bagnato: riflesso planare sotto l'asfalto semitrasparente
-    const specchio = new THREE.Reflector(new THREE.PlaneGeometry(17, 70), { textureWidth: lieve ? 256 : 512, textureHeight: lieve ? 256 : 512, color: 0x888888 });
+    const specchio = new THREE.Reflector(new THREE.PlaneGeometry(17, 70), { textureWidth: lieve ? 256 : 512, textureHeight: lieve ? 256 : 512, color: 0x888888 }); specchio.visible = false;
     specchio.rotation.x = -Math.PI / 2;
     specchio.position.set(0, .012, 24);
     scene.add(specchio);
@@ -1758,12 +1758,12 @@ let lenti = 0, quadri = 0, ridotta = false;
 function frame(ora) {
     if (!ridotta) {
         quadri++;
-        if (ora - prima > 45)
+        if (ora - prima > 30)
             lenti++;
         if (quadri >= 90) {
             if (lenti > 45) {
                 ridotta = true;
-                ren.setPixelRatio(1);
+                ren.setPixelRatio(.85); ren.shadowMap.enabled = false; scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => m.needsUpdate = true); });
                 resize();
                 sun.shadow.mapSize.set(1024, 1024);
                 if (sun.shadow.map) {
@@ -1913,7 +1913,7 @@ function frame(ora) {
     }
     me.car.position.copy(me.pos);
     me.car.rotation.y = me.h;
-    rivali.forEach(r => { if (r.net) { const q = r.dati; if (q) { r.car.position.lerp(new V(q.x, 0, q.z), .35); r.car.rotation.y = q.h; } else r.car.position.set(0, -99, 0); return; } const u = ((r.s / L) % 1 + 1) % 1; const p = curve.getPointAt(u), t = curve.getTangentAt(u); r.car.position.set(p.x + t.z * r.off, 0, p.z - t.x * r.off); r.car.rotation.y = Math.atan2(t.x, t.z); });
+    rivali.forEach(r => { if (r.net) { const q = r.dati; if (q) { const ora = performance.now(), dt = Math.min(.1, (ora - (r.visto || ora)) / 1000), avanti = Math.min(.3, (ora - q.ora) / 1000), meta = new V(q.x + q.vx * avanti, 0, q.z + q.vz * avanti); r.visto = ora; const k = 1 - Math.exp(-12 * dt); if (r.car.position.distanceTo(meta) > 15) r.car.position.copy(meta); else r.car.position.lerp(meta, k); r.car.rotation.y += Math.atan2(Math.sin(q.h - r.car.rotation.y), Math.cos(q.h - r.car.rotation.y)) * k; } else r.car.position.set(0, -99, 0); return; } const u = ((r.s / L) % 1 + 1) % 1; const p = curve.getPointAt(u), t = curve.getTangentAt(u); r.car.position.set(p.x + t.z * r.off, 0, p.z - t.x * r.off); r.car.rotation.y = Math.atan2(t.x, t.z); });
     const f = new V(Math.sin(me.h), 0, Math.cos(me.h));
     me.car.testa.visible = !dentro;
     if (me.car.tetto)
@@ -2045,7 +2045,8 @@ function ricevi(m){
   else if(m.t=='parti') parti(m);
   else if(m.t=='emo'){ const r=rivali.find(r=>r.net===m.id); if(r) fumetto(r.car,m.n); }
   else if(m.t=='esce') via_(m.id);
-  else if(m.t=='pos'){ const r=rivali.find(r=>r.net===m.id); if(!r) return; r.dati=m;
+  else if(m.t=='pos'){ const r=rivali.find(r=>r.net===m.id); if(!r) return; const ora=performance.now(), p=r.dati, dt=p?(ora-p.ora)/1000:0;
+    m.ora=ora; m.vx=0; m.vz=0; if(dt>.02&&dt<1&&Math.hypot(m.x-p.x,m.z-p.z)<25){ m.vx=((m.x-p.x)/dt+p.vx)/2; m.vz=((m.z-p.z)/dt+p.vz)/2; } else if(p&&dt<=.02){ m.vx=p.vx; m.vz=p.vz; } r.dati=m;
     if(r.auto!==m.auto&&garage[m.auto]){ scene.remove(r.car); r.auto=m.auto; r.car=garage[m.auto].clone(); r.car.visible=true; targa(r.car,r.nome); scene.add(r.car); } }
 }
 function targa(car,testo){
@@ -2074,7 +2075,7 @@ const solo=$('via').onclick;
 $('via').onclick=()=>{ if(rivali.some(r=>r.net)){ chiudi(); rivali.forEach(r=>scene.remove(r.car)); rivali.length=0;
   [4,0,-4].forEach(off=>rivali.push({car:new THREE.Group(),v:40,off:off,s:0})); scegli(scelta); } solo(); };
 setInterval(()=>{ if(peer&&$('msg').style.display=='none')
-  manda({t:'pos',id:id,x:me.pos.x,z:me.pos.z,h:me.h,s:me.tot*L/N,auto:scelta}); },120);
+  manda({t:'pos',id:id,x:me.pos.x,z:me.pos.z,h:me.h,s:me.tot*L/N,auto:scelta}); },80);
 })();
 </script>
 <script>
